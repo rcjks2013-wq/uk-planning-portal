@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Planning">
+<title>UK Planning Portal</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f2f2f7;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 20px env(safe-area-inset-bottom);
+  }
+
+  .card {
+    background: white;
+    border-radius: 20px;
+    padding: 32px 24px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  }
+
+  .icon { font-size: 48px; text-align: center; margin-bottom: 12px; }
+
+  h1 {
+    font-size: 22px; font-weight: 700;
+    text-align: center; color: #1c1c1e; margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 14px; color: #8e8e93;
+    text-align: center; margin-bottom: 28px;
+  }
+
+  label {
+    display: block; font-size: 13px; font-weight: 600;
+    color: #8e8e93; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 8px;
+  }
+
+  input {
+    width: 100%; padding: 14px 16px;
+    font-size: 17px; font-weight: 500;
+    border: 2px solid #e5e5ea; border-radius: 12px;
+    outline: none; transition: border-color 0.2s;
+    color: #1c1c1e; background: #fff;
+  }
+
+  input:focus { border-color: #007aff; }
+
+  .hint {
+    font-size: 12px; color: #aeaeb2;
+    margin-top: 6px; margin-bottom: 0;
+  }
+
+  button {
+    width: 100%; margin-top: 16px; padding: 16px;
+    font-size: 17px; font-weight: 600; color: white;
+    background: #007aff; border: none; border-radius: 12px;
+    cursor: pointer; transition: opacity 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:active { opacity: 0.8; }
+  button:disabled { background: #c7c7cc; cursor: default; }
+
+  .spinner {
+    display: none; text-align: center;
+    margin-top: 18px; color: #8e8e93; font-size: 14px;
+  }
+  .spinner.show { display: block; }
+
+  .result {
+    margin-top: 20px; padding: 16px;
+    border-radius: 12px; font-size: 15px; display: none;
+  }
+  .result.success  { background:#f0f9f0; border:1.5px solid #34c759; display:block; }
+  .result.error    { background:#fff0f0; border:1.5px solid #ff3b30; display:block; color:#c0392b; }
+  .result.fallback { background:#fff8e6; border:1.5px solid #ff9500; display:block; }
+
+  .council-name { font-weight:700; color:#1c1c1e; font-size:16px; margin-bottom:3px; }
+  .council-sub  { font-size:13px; color:#8e8e93; margin-bottom:14px; }
+
+  .open-btn {
+    display: block; width: 100%; padding: 13px;
+    font-size: 15px; font-weight: 600; color: white;
+    background: #34c759; border: none; border-radius: 10px;
+    cursor: pointer; text-align: center; text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .open-btn.orange { background: #ff9500; }
+
+  .tip {
+    margin-top: 24px; font-size: 12px;
+    color: #aeaeb2; text-align: center; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="icon">🏛️</div>
+  <h1>Planning Portal</h1>
+  <p class="subtitle">Find your council's planning portal</p>
+
+  <label for="query">Address or Postcode</label>
+  <input type="text" id="query"
+         placeholder="e.g. 10 High Street, Leeds or LS1 1BA"
+         autocomplete="street-address"
+         autocorrect="off" spellcheck="false">
+  <p class="hint">Enter a full address or just the postcode</p>
+
+  <button id="btn" onclick="search()">Search</button>
+
+  <div class="spinner" id="spinner">Looking up address…</div>
+  <div class="result" id="result"></div>
+</div>
+
+<p class="tip">
+  On iPhone: tap <strong>Share → Add to Home Screen</strong> for a one-tap icon
+</p>
+
+<script>
+const PORTALS = {
+  'allerdale': 'https://publicaccess.allerdale.gov.uk/online-applications/',
+  'amber valley': 'https://www.ambervalley.gov.uk/planning/planning-applications/planning-application-search/',
+  'antrim and newtownabbey': 'https://www.planningni.gov.uk/',
+  'ards and north down': 'https://www.planningni.gov.uk/',
+  'argyll and bute': 'https://publicaccess.argyll-bute.gov.uk/online-applications/',
+  'armagh city, banbridge and craigavon': 'https://www.planningni.gov.uk/',
+  'ashfield': 'https://publicaccess.ashfield.gov.uk/online-applications/',
+  'ashford': 'https://planningapplications.ashford.gov.uk/online-applications/',
+  'adur': 'https://planning.adur-worthing.gov.uk/online-applications/',
+  'arun': 'https://publicaccess.arun.gov.uk/online-applications/',
+  'aylesbury vale': 'https://publicaccess.aylesburyvaledc.gov.uk/online-applications/',
+  'babergh': 'https://www.babergh.gov.uk/planning/planning-applications/search-for-planning-applications/',
+  'barking and dagenham': 'https://online-befirst.lbbd.gov.uk/planning/index.html?fa=search',
+  'barnet': 'https://publicaccess.barnet.gov.uk/online-applications/',
+  'barnsley': 'https://planningexplorer.barnsley.gov.uk/Home/SimpleSearch',
+  'barrow-in-furness': 'https://publicaccess.barrowbc.gov.uk/online-applications/',
+  'basingstoke and deane': 'https://publicaccess.basingstoke.gov.uk/online-applications/',
+  'bassetlaw': 'https://publicaccess.bassetlaw.gov.uk/online-applications/',
+  'bath and north east somerset': 'https://www.bathnes.gov.uk/services/planning-and-building-control/planning-applications',
+  'bedford': 'https://www.bedford.gov.uk/planning-and-building/view-search-planning-applications/',
+  'belfast': 'https://www.planningni.gov.uk/',
+  'bexley': 'https://pa.bexley.gov.uk/online-applications/',
+  'birmingham': 'https://eplanning.birmingham.gov.uk/Northgate/PlanningExplorer/GeneralSearch.aspx',
+  'blackburn with darwen': 'https://publicaccess.blackburn.gov.uk/online-applications/',
+  'blackpool': 'https://publicaccess.blackpool.gov.uk/online-applications/',
+  'blaby': 'https://pa.blaby.gov.uk/online-applications/',
+  'blaenau gwent': 'https://planningonline.blaenau-gwent.gov.uk/online-applications/',
+  'bolsover': 'https://planning.bolsover.gov.uk/online-applications/',
+  'bolton': 'https://www.bolton.gov.uk/planning-applications-1',
+  'boston': 'https://planningdocs.boston.gov.uk/online-applications/',
+  'bournemouth, christchurch and poole': 'https://www.bcpcouncil.gov.uk/Planning/Planning-applications/Search-for-planning-applications.aspx',
+  'bracknell forest': 'https://planningapplications.bracknell-forest.gov.uk/online-applications/',
+  'bradford': 'https://publicaccess.bradford.gov.uk/online-applications/',
+  'braintree': 'https://publicaccess.braintree.gov.uk/online-applications/',
+  'breckland': 'https://publicaccess.breckland.gov.uk/online-applications/',
+  'brent': 'https://pa.brent.gov.uk/online-applications/',
+  'brentwood': 'https://publicaccess.brentwood.gov.uk/online-applications/',
+  'bridgend': 'https://planningonline.bridgend.gov.uk/online-applications/',
+  'brighton and hove': 'https://planningapps.brighton-hove.gov.uk/online-applications/',
+  'bristol': 'https://pa.bristol.gov.uk/online-applications/',
+  'broadland': 'https://planning.norfolk.gov.uk/online-applications/',
+  'bromley': 'https://searchapplications.bromley.gov.uk/online-applications/',
+  'bromsgrove': 'https://publicaccess.bromsgroveandredditch.gov.uk/online-applications/',
+  'broxtowe': 'https://publicaccess.broxtowe.gov.uk/online-applications/',
+  'broxbourne': 'https://publicaccess.broxbourne.gov.uk/online-applications/',
+  'buckinghamshire': 'https://publicaccess.buckinghamshire.gov.uk/online-applications/',
+  'burnley': 'https://publicaccess.burnley.gov.uk/online-applications/',
+  'bury': 'https://publicaccess.bury.gov.uk/online-applications/',
+  'caerphilly': 'https://planningonline.caerphilly.gov.uk/PublicAccess/',
+  'calderdale': 'https://publicaccess.calderdale.gov.uk/online-applications/',
+  'cambridge': 'https://publicaccess.cambridge.gov.uk/online-applications/',
+  'camden': 'https://accountforms.camden.gov.uk/planning-search/',
+  'cannock chase': 'https://publicaccess.cannockchasedc.gov.uk/online-applications/',
+  'canterbury': 'https://publicaccess.canterbury.gov.uk/online-applications/',
+  'cardiff': 'https://planningonline.cardiff.gov.uk/online-applications/',
+  'carlisle': 'https://publicaccess.carlisle.gov.uk/online-applications/',
+  'carmarthenshire': 'https://carmarthenshire.my.site.com/en/s/',
+  'castle point': 'https://publicaccess.castlepoint.gov.uk/online-applications/',
+  'causeway coast and glens': 'https://www.planningni.gov.uk/',
+  'central bedfordshire': 'https://www.centralbedfordshire.gov.uk/info/44/planning/605/view_and_comment_on_planning_applications',
+  'ceredigion': 'https://planning.ceredigion.gov.uk/online-applications/',
+  'charnwood': 'https://publicaccess.charnwood.gov.uk/online-applications/',
+  'chelmsford': 'https://publicaccess.chelmsford.gov.uk/online-applications/',
+  'cheltenham': 'https://publicaccess.cheltenham.gov.uk/online-applications/',
+  'cherwell': 'https://publicaccess.cherwell.gov.uk/online-applications/',
+  'cheshire east': 'https://planning.cheshireeast.gov.uk/planningapplications/',
+  'cheshire west and chester': 'https://planning.cheshirewestandchester.gov.uk/online-applications/',
+  'chesterfield': 'https://publicaccess.chesterfield.gov.uk/online-applications/',
+  'chichester': 'https://publicaccess.chichester.gov.uk/online-applications/',
+  'chiltern': 'https://publicaccess.chiltern.gov.uk/online-applications/',
+  'chorley': 'https://publicaccess.chorley.gov.uk/online-applications/',
+  'city of london': 'https://www.planning2.cityoflondon.gov.uk/online-applications/',
+  'clackmannanshire': 'https://publicaccess.clackmannanshire.gov.uk/online-applications/',
+  'colchester': 'https://publicaccess.colchester.gov.uk/online-applications/',
+  'conwy': 'https://npe.conwy.gov.uk/Northgate/EnglishPlanningExplorer/generalsearch.aspx',
+  'copeland': 'https://publicaccess.copeland.gov.uk/online-applications/',
+  'corby': 'https://publicaccess.corby.gov.uk/online-applications/',
+  'cornwall': 'https://planning.cornwall.gov.uk/online-applications/',
+  'cotswold': 'https://publicaccess.cotswold.gov.uk/online-applications/',
+  'county durham': 'https://publicaccess.durham.gov.uk/online-applications/',
+  'craven': 'https://publicaccess.cravendc.gov.uk/online-applications/',
+  'crawley': 'https://publicaccess.crawley.gov.uk/online-applications/',
+  'croydon': 'https://publicaccess3.croydon.gov.uk/online-applications/',
+  'cumberland': 'https://planning.cumberland.gov.uk/online-applications/',
+  'dacorum': 'https://planning.dacorum.gov.uk/publicaccess/',
+  'darlington': 'https://publicaccess.darlington.gov.uk/online-applications/',
+  'dartford': 'https://publicaccess.dartford.gov.uk/online-applications/',
+  'daventry': 'https://publicaccess.daventrydc.gov.uk/online-applications/',
+  'denbighshire': 'https://www.denbighshire.gov.uk/en/planning-and-building/planning-applications/search-for-a-planning-application.aspx',
+  'derby': 'https://publicaccess.derby.gov.uk/online-applications/',
+  'derbyshire dales': 'https://publicaccess.derbyshiredales.gov.uk/online-applications/',
+  'derry city and strabane': 'https://www.planningni.gov.uk/',
+  'doncaster': 'https://www.doncaster.gov.uk/services/planning/planning-applications-search',
+  'dorset': 'https://www.dorsetcouncil.gov.uk/w/planning-applications',
+  'dover': 'https://planning.dover.gov.uk/online-applications/',
+  'dudley': 'https://www.dudley.gov.uk/residents/planning-and-building-regulations/planning-applications/view-planning-applications/',
+  'dumfries and galloway': 'https://planning.dumgal.gov.uk/planning/',
+  'dundee city': 'https://publicaccess.dundeecity.gov.uk/online-applications/',
+  'durham': 'https://publicaccess.durham.gov.uk/online-applications/',
+  'ealing': 'https://pam.ealing.gov.uk/online-applications/',
+  'east ayrshire': 'https://eplanning.east-ayrshire.gov.uk/online-applications/',
+  'east cambridgeshire': 'https://publicaccess.eastcambs.gov.uk/online-applications/',
+  'east devon': 'https://planning.eastdevon.gov.uk/online-applications/',
+  'east dunbartonshire': 'https://publicaccess.eastdunbarton.gov.uk/online-applications/',
+  'east hampshire': 'https://planningpublicaccess.easthants.gov.uk/online-applications/',
+  'east hertfordshire': 'https://publicaccess.eastherts.gov.uk/online-applications/',
+  'east lindsey': 'https://publicaccess.e-lindsey.gov.uk/online-applications/',
+  'east lothian': 'https://pa.eastlothian.gov.uk/online-applications/',
+  'east northamptonshire': 'https://publicaccess.east-northamptonshire.gov.uk/online-applications/',
+  'east renfrewshire': 'https://eplanning.eastrenfrewshire.gov.uk/online-applications/',
+  'east riding of yorkshire': 'https://newplanningaccess.eastriding.gov.uk/',
+  'east staffordshire': 'https://publicaccess.eaststaffsbc.gov.uk/online-applications/',
+  'east suffolk': 'https://publicaccess.eastsuffolk.gov.uk/online-applications/',
+  'eastbourne': 'https://planningpa.lewes-eastbourne.gov.uk/online-applications/',
+  'eastleigh': 'https://publicaccess.eastleigh.gov.uk/online-applications/',
+  'eden': 'https://publicaccess.eden.gov.uk/online-applications/',
+  'edinburgh': 'https://citydev-portal.edinburgh.gov.uk/idoxpa-web/',
+  'elmbridge': 'https://publicaccess.elmbridge.gov.uk/online-applications/',
+  'enfield': 'https://planningandbuildingcontrol.enfield.gov.uk/online-applications',
+  'epping forest': 'https://publicaccess.eppingforestdc.gov.uk/online-applications/',
+  'epsom and ewell': 'https://eplanning.epsom-ewell.gov.uk/online-applications/',
+  'erewash': 'https://publicaccess.erewash.gov.uk/online-applications/',
+  'exeter': 'https://publicaccess.exeter.gov.uk/online-applications/',
+  'falkirk': 'https://planning.falkirk.gov.uk/online-applications/',
+  'fareham': 'https://publicaccess.fareham.gov.uk/online-applications/',
+  'fenland': 'https://www.fenland.gov.uk/planning/pa/paSearchForm.jsp',
+  'fermanagh and omagh': 'https://www.planningni.gov.uk/',
+  'fife': 'https://planning.fife.gov.uk/online/search.do',
+  'flintshire': 'https://www.flintshire.gov.uk/en/Resident/Planning/Search-for-planning-applications.aspx',
+  'folkestone and hythe': 'https://publicaccess.folkestone-hythe.gov.uk/online-applications/',
+  'forest of dean': 'https://publicaccess.fdean.gov.uk/online-applications/',
+  'fylde': 'https://publicaccess.fylde.gov.uk/online-applications/',
+  'gateshead': 'https://public.gateshead.gov.uk/online-applications/',
+  'gedling': 'https://publicaccess.gedling.gov.uk/online-applications/',
+  'glasgow city': 'https://publicaccess.glasgow.gov.uk/online-applications/',
+  'gloucester': 'https://publicaccess.gloucester.gov.uk/online-applications/',
+  'gosport': 'https://publicaccess.gosport.gov.uk/online-applications/',
+  'gravesham': 'https://planning.gravesham.gov.uk/online-applications/',
+  'great yarmouth': 'https://publicaccess.great-yarmouth.gov.uk/online-applications/',
+  'greenwich': 'https://planning.royalgreenwich.gov.uk/online-applications/',
+  'guildford': 'https://publicaccess.guildford.gov.uk/online-applications/',
+  'gwynedd': 'https://amg.gwynedd.llyw.cymru/planning/index.html?language=en&fa=search',
+  'hackney': 'https://planningapps.hackney.gov.uk/planning/index.html',
+  'halton': 'https://publicaccess.halton.gov.uk/online-applications/',
+  'hambleton': 'https://planning.hambleton.gov.uk/online-applications/',
+  'hammersmith and fulham': 'https://public-access.lbhf.gov.uk/online-applications/',
+  'harborough': 'https://publicaccess.harborough.gov.uk/online-applications/',
+  'haringey': 'https://www.planningservices.haringey.gov.uk/portal/servlets/ApplicationSearchServlet',
+  'harlow': 'https://publicaccess.harlow.gov.uk/online-applications/',
+  'harrogate': 'https://publicaccess.harrogate.gov.uk/online-applications/',
+  'harrow': 'https://planningsearch.harrow.gov.uk/planning/search-applications',
+  'hart': 'https://publicaccess.hart.gov.uk/online-applications/',
+  'hartlepool': 'https://publicaccess.hartlepool.gov.uk/online-applications/',
+  'havant': 'https://publicaccess.havant.gov.uk/online-applications/',
+  'havering': 'https://development.havering.gov.uk/OcellaWeb/planningSearch',
+  'herefordshire': 'https://www.herefordshire.gov.uk/info/200136/planning_applications',
+  'hertsmere': 'https://publicaccess.hertsmere.gov.uk/online-applications/',
+  'high peak': 'https://publicaccess.highpeak.gov.uk/online-applications/',
+  'highland': 'https://wam.highland.gov.uk/wam/',
+  'hillingdon': 'https://planning.hillingdon.gov.uk/OcellaWeb/planningSearch',
+  'hinckley and bosworth': 'https://publicaccess.hinckley-bosworth.gov.uk/online-applications/',
+  'horsham': 'https://www.horsham.gov.uk/planning/planning-applications/search-for-a-planning-application',
+  'hounslow': 'https://planning.hounslow.gov.uk/Planning_Index.aspx',
+  'huntingdonshire': 'https://publicaccess.huntingdonshire.gov.uk/online-applications/',
+  'hyndburn': 'https://publicaccess.hyndburnbc.gov.uk/online-applications/',
+  'inverclyde': 'https://eplanning.inverclyde.gov.uk/online-applications/',
+  'ipswich': 'https://publicaccess.ipswich.gov.uk/online-applications/',
+  'isle of anglesey': 'https://www.anglesey.gov.wales/en/Residents/Planning-and-building-regulations/Planning-applications/Search-for-a-planning-application.aspx',
+  'isle of wight': 'https://publicaccess.iow.gov.uk/online-applications/',
+  'isles of scilly': 'https://www.ios-planning.com/',
+  'islington': 'https://planning.islington.gov.uk/northgate/planningexplorer/generalsearch.aspx',
+  'kensington and chelsea': 'https://www.rbkc.gov.uk/planning/searches/default.aspx',
+  'kettering': 'https://publicaccess.kettering.gov.uk/online-applications/',
+  'kingston upon hull': 'https://www.hullcc.gov.uk/padcbc/publicaccess-live/',
+  'kingston upon thames': 'https://publicaccess.kingston.gov.uk/online-applications/',
+  'kirklees': 'https://www.kirklees.gov.uk/beta/planning-applications/search-planning-applications.aspx',
+  'knowsley': 'https://publicaccess3.knowsley.gov.uk/online-applications/',
+  'lambeth': 'https://planning.lambeth.gov.uk/online-applications/',
+  'lancaster': 'https://planning.lancaster.gov.uk/online-applications/',
+  'leeds': 'https://publicaccess.leeds.gov.uk/online-applications/',
+  'leicester': 'https://planning.leicester.gov.uk/online-applications/',
+  'lewes': 'https://planningpa.lewes-eastbourne.gov.uk/online-applications/',
+  'lewisham': 'https://planning.lewisham.gov.uk/online-applications/',
+  'lichfield': 'https://publicaccess.lichfielddc.gov.uk/online-applications/',
+  'lincoln': 'https://publicaccess.lincoln.gov.uk/online-applications/',
+  'lisburn and castlereagh': 'https://www.planningni.gov.uk/',
+  'liverpool': 'https://planningapplications.liverpool.gov.uk/online-applications/',
+  'luton': 'https://publicaccess.luton.gov.uk/online-applications/',
+  'maidstone': 'https://pa.midkent.gov.uk/online-applications/',
+  'maldon': 'https://publicaccess.maldon.gov.uk/online-applications/',
+  'malvern hills': 'https://plan.malvernhills.gov.uk/',
+  'manchester': 'https://pa.manchester.gov.uk/online-applications/',
+  'mansfield': 'https://publicaccess.mansfield.gov.uk/online-applications/',
+  'medway': 'https://publicaccess.medway.gov.uk/online-applications/',
+  'melton': 'https://publicaccess.melton.gov.uk/online-applications/',
+  'mendip': 'https://publicaccess.mendip.gov.uk/online-applications/',
+  'merthyr tydfil': 'https://planning.merthyr.gov.uk/online-applications/',
+  'merton': 'https://planning.merton.gov.uk/Northgate/PlanningExplorerAA/GeneralSearch.aspx',
+  'mid and east antrim': 'https://www.planningni.gov.uk/',
+  'mid devon': 'https://publicaccess.middevon.gov.uk/online-applications/',
+  'mid suffolk': 'https://www.midsuffolk.gov.uk/planning/planning-applications/search-for-planning-applications/',
+  'mid sussex': 'https://pa.midsussex.gov.uk/online-applications/',
+  'mid ulster': 'https://www.planningni.gov.uk/',
+  'middlesbrough': 'https://publicaccess.middlesbrough.gov.uk/online-applications/',
+  'midlothian': 'https://publicaccess.midlothian.gov.uk/online-applications/',
+  'milton keynes': 'https://publicaccess.milton-keynes.gov.uk/online-applications/',
+  'mole valley': 'https://publicaccess.molevalley.gov.uk/online-applications/',
+  'monmouthshire': 'https://planningonline.monmouthshire.gov.uk/online-applications/',
+  'moray': 'https://publicaccess.moray.gov.uk/online-applications/',
+  'na h-eileanan siar': 'https://planning.cne-siar.gov.uk/online-applications/',
+  'neath port talbot': 'https://planningonline.npt.gov.uk/online-applications/',
+  'new forest': 'https://www.newforest.gov.uk/planning',
+  'newark and sherwood': 'https://publicaccess.newark-sherwooddc.gov.uk/online-applications/',
+  'newcastle upon tyne': 'https://publicaccess.newcastle.gov.uk/online-applications/',
+  'newcastle-under-lyme': 'https://publicaccess.newcastle-staffs.gov.uk/online-applications/',
+  'newham': 'https://pa.newham.gov.uk/online-applications/',
+  'newport': 'https://planningonline.newport.gov.uk/online-applications/',
+  'newry, mourne and down': 'https://www.planningni.gov.uk/',
+  'norfolk': 'https://planning.norfolk.gov.uk/online-applications/',
+  'north ayrshire': 'https://eplanning.north-ayrshire.gov.uk/online-applications/',
+  'north devon': 'https://publicaccess.northdevon.gov.uk/online-applications/',
+  'north east derbyshire': 'https://publicaccess.ne-derbyshire.gov.uk/online-applications/',
+  'north east lincolnshire': 'https://publicaccess.nelincs.gov.uk/online-applications/',
+  'north hertfordshire': 'https://publicaccess.north-herts.gov.uk/online-applications/',
+  'north kesteven': 'https://www.n-kesteven.gov.uk/residents/planning/planning-applications/',
+  'north lanarkshire': 'https://eplanning.northlanarkshire.gov.uk/online-applications/',
+  'north lincolnshire': 'https://publicaccess.northlincs.gov.uk/online-applications/',
+  'north norfolk': 'https://www.north-norfolk.gov.uk/planningapplications',
+  'north northamptonshire': 'https://www.northnorthants.gov.uk/planning-applications',
+  'north somerset': 'https://planning.n-somerset.gov.uk/online-applications/',
+  'north tyneside': 'https://idoxpublicaccess.northtyneside.gov.uk/online-applications/',
+  'north warwickshire': 'https://publicaccess.northwarks.gov.uk/online-applications/',
+  'north west leicestershire': 'https://publicaccess.nwleicestershire.gov.uk/online-applications/',
+  'north yorkshire': 'https://www.northyorks.gov.uk/planning-and-development/planning-applications',
+  'northampton': 'https://publicaccess.northampton.gov.uk/online-applications/',
+  'northumberland': 'https://publicaccess.northumberland.gov.uk/online-applications/',
+  'norwich': 'https://publicaccess.norwich.gov.uk/online-applications/',
+  'nottingham': 'https://publicaccess.nottinghamcity.gov.uk/online-applications/',
+  'nuneaton and bedworth': 'https://publicaccess.nuneatonandbedworth.gov.uk/online-applications/',
+  'oadby and wigston': 'https://publicaccess.oadby-wigston.gov.uk/online-applications/',
+  'oldham': 'https://publicaccess.oldham.gov.uk/online-applications/',
+  'orkney islands': 'https://publicaccess.orkney.gov.uk/online-applications/',
+  'oxford': 'https://publicaccess.oxford.gov.uk/online-applications/',
+  'pembrokeshire': 'https://planning.pembrokeshire.gov.uk/swiftlg/apas/run/wphappcriteria.display',
+  'pendle': 'https://publicaccess.pendle.gov.uk/online-applications/',
+  'perth and kinross': 'https://planningapps.pkc.gov.uk/online-applications/',
+  'peterborough': 'https://publicaccess.peterborough.gov.uk/online-applications/',
+  'plymouth': 'https://www.plymouth.gov.uk/planningandbuildingcontrol/planningapplications',
+  'portsmouth': 'https://publicaccess.portsmouth.gov.uk/online-applications/',
+  'powys': 'https://pa.powys.gov.uk/online-applications/',
+  'preston': 'https://publicaccess.preston.gov.uk/online-applications/',
+  'reading': 'https://planning.reading.gov.uk/online-applications/',
+  'redbridge': 'https://planning.redbridge.gov.uk/swiftlg/apas/run/wphappcriteria.display',
+  'redcar and cleveland': 'https://planning.redcar-cleveland.gov.uk/',
+  'redditch': 'https://publicaccess.bromsgroveandredditch.gov.uk/online-applications/',
+  'reigate and banstead': 'https://publicaccess.reigate-banstead.gov.uk/online-applications/',
+  'renfrewshire': 'https://publicaccess.renfrewshire.gov.uk/online-applications/',
+  'rhondda cynon taf': 'https://planningonline.rctcbc.gov.uk/online-applications/',
+  'ribble valley': 'https://publicaccess.ribblevalley.gov.uk/online-applications/',
+  'richmondshire': 'https://planning.richmondshire.gov.uk/online-applications/',
+  'richmond upon thames': 'https://www2.richmond.gov.uk/lbrplanning/Planning_Report.aspx',
+  'rochdale': 'https://publicaccess.rochdale.gov.uk/online-applications/',
+  'rochford': 'https://publicaccess.rochford.gov.uk/online-applications/',
+  'rossendale': 'https://publicaccess.rossendale.gov.uk/online-applications/',
+  'rotherham': 'https://planning.rotherham.gov.uk/search.asp',
+  'rother': 'https://www.rother.gov.uk/planning-and-building-control/planning-applications/search-planning-applications/',
+  'rugby': 'https://publicaccess.rugby.gov.uk/online-applications/',
+  'runnymede': 'https://publicaccess.runnymede.gov.uk/online-applications/',
+  'rushcliffe': 'https://publicaccess.rushcliffe.gov.uk/online-applications/',
+  'rushmoor': 'https://publicaccess.rushmoor.gov.uk/online-applications/',
+  'rutland': 'https://publicaccess.rutland.gov.uk/online-applications/',
+  'ryedale': 'https://planningregister.ryedale.gov.uk/caonline-applications/',
+  'st albans': 'https://publicaccess.stalbans.gov.uk/online-applications/',
+  'st helens': 'https://publicaccess.sthelens.gov.uk/online-applications/',
+  'salford': 'https://publicaccess.salford.gov.uk/online-applications/',
+  'sandwell': 'https://publicaccess.sandwell.gov.uk/online-applications/',
+  'scarborough': 'https://publicaccess.scarborough.gov.uk/online-applications/',
+  'scottish borders': 'https://eplanning.scotborders.gov.uk/online-applications/',
+  'sedgemoor': 'https://www.sedgemoor.gov.uk/planning',
+  'sefton': 'https://publicaccess.sefton.gov.uk/online-applications/',
+  'selby': 'https://public.selby.gov.uk/online-applications/',
+  'sevenoaks': 'https://pa.sevenoaks.gov.uk/online-applications/',
+  'sheffield': 'https://planningapps.sheffield.gov.uk/online-applications/',
+  'shetland islands': 'https://pa.shetland.gov.uk/online-applications/',
+  'shropshire': 'https://pa.shropshire.gov.uk/online-applications/',
+  'slough': 'https://publicaccess.slough.gov.uk/online-applications/',
+  'solihull': 'https://publicaccess.solihull.gov.uk/online-applications/',
+  'somerset': 'https://www.somerset.gov.uk/planning-roads-and-transport/planning-applications/',
+  'somerset west and taunton': 'https://www.somersetwestandtaunton.gov.uk/planning/',
+  'south ayrshire': 'https://eplanning.south-ayrshire.gov.uk/online-applications/',
+  'south bucks': 'https://publicaccess.southbucks.gov.uk/online-applications/',
+  'south cambridgeshire': 'https://applications.greatercambridgeplanning.org/',
+  'south derbyshire': 'https://www.southderbyshire.gov.uk/planning/',
+  'south gloucestershire': 'https://developments.southglos.gov.uk/online-applications/',
+  'south hams': 'https://apps.southhams.gov.uk/planningsearch.html',
+  'south holland': 'https://www.sholland.gov.uk/article/1080/Search-for-planning-applications',
+  'south kesteven': 'https://publicaccess.southkesteven.gov.uk/online-applications/',
+  'south lakeland': 'https://publicaccess.southlakeland.gov.uk/online-applications/',
+  'south lanarkshire': 'https://eplanning.southlanarkshire.gov.uk/online-applications/',
+  'south norfolk': 'https://planning.norfolk.gov.uk/online-applications/',
+  'south northamptonshire': 'https://publicaccess.southnorthants.gov.uk/online-applications/',
+  'south oxfordshire': 'https://www.southoxon.gov.uk/south-oxfordshire-district-council/planning-and-development/apply-for-planning-permission/planning-applications/',
+  'south ribble': 'https://pa.southribble.gov.uk/online-applications/',
+  'south somerset': 'https://www.southsomerset.gov.uk/services/planning/planning-applications/',
+  'south staffordshire': 'https://publicaccess.sstaffs.gov.uk/online-applications/',
+  'south tyneside': 'https://planning.southtyneside.info/Northgate/PlanningExplorer/ApplicationSearch.aspx',
+  'southampton': 'https://publicaccess.southampton.gov.uk/online-applications/',
+  'southend-on-sea': 'https://publicaccess.southend.gov.uk/online-applications/',
+  'southwark': 'https://planning.southwark.gov.uk/online-applications/',
+  'spelthorne': 'https://publicaccess.spelthorne.gov.uk/online-applications/',
+  'stafford': 'https://publicaccess.staffordbc.gov.uk/online-applications/',
+  'staffordshire moorlands': 'https://publicaccess.staffsmoorlands.gov.uk/online-applications/',
+  'stevenage': 'https://publicaccess.stevenage.gov.uk/online-applications/',
+  'stirling': 'https://publicaccess.stirling.gov.uk/online-applications/',
+  'stockport': 'https://planning.stockport.gov.uk/online-applications/',
+  'stockton-on-tees': 'https://publicaccess.stockton.gov.uk/online-applications/',
+  'stoke-on-trent': 'https://myplanning.stoke.gov.uk/online-applications/',
+  'stratford-on-avon': 'https://publicaccess.stratford.gov.uk/online-applications/',
+  'stroud': 'https://publicaccess.stroud.gov.uk/online-applications/',
+  'sunderland': 'https://online-applications.sunderland.gov.uk/online-applications/',
+  'surrey heath': 'https://publicaccess.surreyheath.gov.uk/online-applications/',
+  'sutton': 'https://planningregister.sutton.gov.uk/online-applications/',
+  'swale': 'https://pa.midkent.gov.uk/online-applications/',
+  'swansea': 'https://planningonline.swansea.gov.uk/online-applications/',
+  'swindon': 'https://pa.swindon.gov.uk/online-applications/',
+  'tameside': 'https://publicaccess.tameside.gov.uk/online-applications/',
+  'tamworth': 'https://publicaccess.tamworth.gov.uk/online-applications/',
+  'tandridge': 'https://publicaccess.tandridge.gov.uk/online-applications/',
+  'teignbridge': 'https://publicaccess.teignbridge.gov.uk/online-applications/',
+  'telford and wrekin': 'https://planningregister.telford.gov.uk/online-applications/',
+  'tendring': 'https://idox.tendringdc.gov.uk/online-applications/',
+  'test valley': 'https://www.testvalley.gov.uk/planning-and-building/planning-applications/view-planning-applications',
+  'tewkesbury': 'https://publicaccess.tewkesbury.gov.uk/online-applications/',
+  'thanet': 'https://publicaccess.thanet.gov.uk/online-applications/',
+  'three rivers': 'https://www3.threerivers.gov.uk/online-applications/',
+  'tonbridge and malling': 'https://publicaccess.tmbc.gov.uk/online-applications/',
+  'torbay': 'https://publicaccess.torbay.gov.uk/view/',
+  'torfaen': 'https://planningonline.torfaen.gov.uk/online-applications/',
+  'torridge': 'https://publicaccess.torridge.gov.uk/online-applications/',
+  'tower hamlets': 'https://development.towerhamlets.gov.uk/online-applications/',
+  'trafford': 'https://publicaccess.trafford.gov.uk/online-applications/',
+  'tunbridge wells': 'https://twbcpublicaccess.tunbridgewells.gov.uk/online-applications/',
+  'uttlesford': 'https://publicaccess.uttlesford.gov.uk/online-applications/',
+  'vale of glamorgan': 'https://planningonline.valeofglamorgan.gov.uk/online-applications/',
+  'vale of white horse': 'https://www.whitehorsedc.gov.uk/vale-of-white-horse-district-council/planning-and-development/apply-for-planning-permission/planning-applications/',
+  'wakefield': 'https://publicaccess.wakefield.gov.uk/online-applications/',
+  'walsall': 'https://planning.walsall.gov.uk/online-applications/',
+  'waltham forest': 'https://builtenvironment.walthamforest.gov.uk/planning/index.html?fa=search',
+  'wandsworth': 'https://planning.wandsworth.gov.uk/Northgate/PlanningExplorer/GeneralSearch.aspx',
+  'warrington': 'https://publicaccess.warrington.gov.uk/online-applications/',
+  'warwick': 'https://publicaccess.warwick.gov.uk/online-applications/',
+  'watford': 'https://publicaccess.watford.gov.uk/online-applications/',
+  'waverley': 'https://publicaccess.waverley.gov.uk/online-applications/',
+  'wealden': 'https://planning.wealden.gov.uk/online-applications/',
+  'wellingborough': 'https://publicaccess.wellingborough.gov.uk/online-applications/',
+  'welwyn hatfield': 'https://publicaccess.welhat.gov.uk/online-applications/',
+  'west berkshire': 'https://publicaccess.westberks.gov.uk/online-applications/',
+  'west devon': 'https://apps.southhams.gov.uk/planningsearch.html',
+  'west dunbartonshire': 'https://eplanning.west-dunbarton.gov.uk/online-applications/',
+  'west lancashire': 'https://publicaccess.westlancs.gov.uk/online-applications/',
+  'west lindsey': 'https://publicaccess.west-lindsey.gov.uk/online-applications/',
+  'west lothian': 'https://planning.westlothian.gov.uk/publicaccess/',
+  'west northamptonshire': 'https://www.westnorthants.gov.uk/planning-applications',
+  'west oxfordshire': 'https://publicaccess.westoxon.gov.uk/online-applications/',
+  'west suffolk': 'https://westsuffolk.gov.uk/Planning/Planning_applications/',
+  'westminster': 'https://idoxpa.westminster.gov.uk/online-applications/',
+  'westmorland and furness': 'https://planning.westmorlandandfurness.gov.uk/online-applications/',
+  'wigan': 'https://publicaccess.wigan.gov.uk/online-applications/',
+  'wiltshire': 'https://development.wiltshire.gov.uk/pr/s/',
+  'winchester': 'https://planningapplication.winchester.gov.uk/online-applications/',
+  'windsor and maidenhead': 'https://publicaccess.rbwm.gov.uk/online-applications/',
+  'wirral': 'https://planning.wirral.gov.uk/online-applications/',
+  'woking': 'https://publicaccess.woking.gov.uk/online-applications/',
+  'wokingham': 'https://publicaccess.wokingham.gov.uk/online-applications/',
+  'wolverhampton': 'https://publicaccess.wolverhampton.gov.uk/online-applications/',
+  'worcester': 'https://publicaccess.worcester.gov.uk/online-applications/',
+  'worthing': 'https://planning.adur-worthing.gov.uk/online-applications/',
+  'wrexham': 'https://www.wrexham.gov.uk/content/planning-search',
+  'wychavon': 'https://plan.wychavon.gov.uk/',
+  'wyre': 'https://publicaccess.wyre.gov.uk/online-applications/',
+  'wyre forest': 'https://publicaccess.wyreforest.gov.uk/online-applications/',
+  'york': 'https://planningaccess.york.gov.uk/online-applications/',
+};
+
+const UK_POSTCODE = /^[A-Z]{1,2}[0-9][0-9A-Z]?\s*[0-9][A-Z]{2}$/i;
+
+function findPortal(laName) {
+  const la = laName.toLowerCase();
+  for (const [key, url] of Object.entries(PORTALS)) {
+    if (la.includes(key) || key.includes(la)) return url;
+  }
+  return null;
+}
+
+function showResult(la, region, portalUrl) {
+  const result = document.getElementById('result');
+  if (portalUrl) {
+    result.className = 'result success';
+    result.innerHTML = `
+      <div class="council-name">${la}</div>
+      <div class="council-sub">${region}</div>
+      <a class="open-btn" href="${portalUrl}" target="_blank">Open Planning Portal →</a>`;
+  } else {
+    const fallback = `https://www.planningportal.co.uk/find-planning-applications?q=${encodeURIComponent(la)}`;
+    result.className = 'result fallback';
+    result.innerHTML = `
+      <div class="council-name">${la}</div>
+      <div class="council-sub">No direct link on file — opening national portal</div>
+      <a class="open-btn orange" href="${fallback}" target="_blank">Open National Portal →</a>`;
+  }
+}
+
+async function lookupByPostcode(pc) {
+  const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(pc)}`);
+  if (!res.ok) throw new Error('Postcode not found. Please check and try again.');
+  const data = await res.json();
+  return {
+    la:     data.result.admin_district,
+    region: data.result.region || data.result.country || '',
+  };
+}
+
+async function lookupByAddress(address) {
+  // Step 1: geocode with Nominatim
+  const geoRes = await fetch(
+    `https://nominatim.openstreetmap.org/search?` +
+    `q=${encodeURIComponent(address + ', UK')}&countrycodes=gb&format=json&limit=1`,
+    { headers: { 'Accept-Language': 'en' } }
+  );
+  const geoData = await geoRes.json();
+  if (!geoData.length) throw new Error('Address not found. Try adding more detail, or include a postcode.');
+
+  const { lat, lon } = geoData[0];
+
+  // Step 2: reverse-geocode lat/lon to local authority via postcodes.io
+  const revRes = await fetch(
+    `https://api.postcodes.io/postcodes?lon=${lon}&lat=${lat}&limit=1`
+  );
+  const revData = await revRes.json();
+  if (!revData.result?.length) throw new Error('Could not identify local authority for that address.');
+
+  const r = revData.result[0];
+  return {
+    la:     r.admin_district,
+    region: r.region || r.country || '',
+  };
+}
+
+async function search() {
+  const raw = document.getElementById('query').value.trim();
+  if (!raw) return;
+
+  const btn     = document.getElementById('btn');
+  const spinner = document.getElementById('spinner');
+  const result  = document.getElementById('result');
+
+  btn.disabled = true;
+  result.className = 'result';
+  result.innerHTML = '';
+  spinner.classList.add('show');
+  spinner.textContent = UK_POSTCODE.test(raw) ? 'Looking up postcode…' : 'Looking up address…';
+
+  try {
+    const { la, region } = UK_POSTCODE.test(raw)
+      ? await lookupByPostcode(raw)
+      : await lookupByAddress(raw);
+
+    showResult(la, region, findPortal(la));
+  } catch (e) {
+    result.className = 'result error';
+    result.innerHTML = e.message || 'Something went wrong. Please try again.';
+  }
+
+  btn.disabled = false;
+  spinner.classList.remove('show');
+}
+
+document.getElementById('query').addEventListener('keydown', e => {
+  if (e.key === 'Enter') search();
+});
+</script>
+</body>
+</html>
